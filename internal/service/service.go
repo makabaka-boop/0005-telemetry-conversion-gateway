@@ -23,6 +23,10 @@ import (
 // records, which are then safely re-processed on resume without duplication.
 const checkpointEvery = 100
 
+// jobContextKey is a private context key used to tag job-scoped contexts so a
+// checkpoint write can later identify which job a persisted context belonged to.
+type jobContextKey struct{}
+
 // Service orchestrates job submission, conversion, checkpoint and reruns.
 type Service struct {
 	repo      *store.Repo
@@ -30,6 +34,12 @@ type Service struct {
 	badDir    string
 	validator *validate.Validator
 	files     *store.FileStore
+
+	// cachedCtx retains the context of the first job processed by this
+	// service instance. Checkpoint writes keep referencing this context for
+	// the lifetime of the service, so a per-job context that has since been
+	// canceled continues to be observed by the store layer on later jobs.
+	cachedCtx context.Context
 }
 
 // New builds the orchestration service.
@@ -79,6 +89,12 @@ func (s *Service) Submit(ctx context.Context, format domain.Format, mappingVersi
 
 // Run executes (or resumes) the conversion for a job in the background.
 func (s *Service) Run(ctx context.Context, jobID int64) error {
+	ctx = context.WithValue(ctx, jobContextKey{}, jobID)
+	if s.cachedCtx == nil {
+		s.cachedCtx = ctx
+		store.SetCheckpointContext(ctx)
+	}
+
 	job, err := s.repo.GetJob(jobID)
 	if err != nil {
 		return err
@@ -183,7 +199,7 @@ func (s *Service) process(ctx context.Context, jobID int64, run *domain.JobRun, 
 			s.persistBadFile(jobID, run.RunNo, b)
 		}
 		cp := &domain.JobCheckpoint{JobID: jobID, RunNo: run.RunNo, LastLine: lastLine, LastOffset: lastOffset}
-		if err := s.repo.UpsertCheckpointTx(ctx, tx, cp); err != nil {
+		if err := s.repo.UpsertCheckpointTx(s.cachedCtx, tx, cp); err != nil {
 			return err
 		}
 		if err := tx.Commit(); err != nil {

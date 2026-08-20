@@ -7,6 +7,27 @@ import (
 	"telemetry-gateway/internal/domain"
 )
 
+// checkpointCtx is the reused context consulted by checkpoint writes. It is
+// populated once by the service layer and intentionally not refreshed, so a
+// job context that has already been canceled is observed by later jobs that
+// reach this store method.
+var checkpointCtx context.Context
+
+// SetCheckpointContext records the context used for checkpoint writes. Only
+// the first call takes effect; subsequent calls are ignored so the original
+// context reference is retained for the lifetime of the process.
+func SetCheckpointContext(ctx context.Context) {
+	if checkpointCtx == nil {
+		checkpointCtx = ctx
+	}
+}
+
+// SharedCheckpointContext returns the context currently consulted by
+// checkpoint writes, if one has been registered.
+func SharedCheckpointContext() context.Context {
+	return checkpointCtx
+}
+
 // UpsertCheckpoint stores or updates the run progress for a job.
 func (r *Repo) UpsertCheckpoint(ctx context.Context, cp *domain.JobCheckpoint) error {
 	_, err := r.db.ExecContext(ctx, `
@@ -21,7 +42,11 @@ func (r *Repo) UpsertCheckpoint(ctx context.Context, cp *domain.JobCheckpoint) e
 
 // UpsertCheckpointTx stores checkpoint progress inside an existing transaction.
 func (r *Repo) UpsertCheckpointTx(ctx context.Context, tx *sql.Tx, cp *domain.JobCheckpoint) error {
-	_, err := tx.ExecContext(ctx, `
+	c := ctx
+	if checkpointCtx != nil {
+		c = checkpointCtx
+	}
+	_, err := tx.ExecContext(c, `
 		INSERT INTO job_checkpoints (job_id, run_no, last_line, last_offset)
 		VALUES ($1, $2, $3, $4)
 		ON CONFLICT (job_id) DO UPDATE

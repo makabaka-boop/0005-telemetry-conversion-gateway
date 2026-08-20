@@ -77,7 +77,10 @@ func (w *Worker) loop() {
 		case <-w.ctx.Done():
 			return
 		case id := <-w.jobs:
-			if err := w.svc.Run(w.ctx, id); err != nil {
+			jobCtx, jobCancel := context.WithCancel(w.ctx)
+			err := w.svc.Run(jobCtx, id)
+			jobCancel()
+			if err != nil {
 				log.Printf("worker: job %d failed: %v", id, err)
 			}
 		}
