@@ -83,13 +83,25 @@ type Record struct {
 
 // BadRecord is an isolated invalid record.
 type BadRecord struct {
-	ID            int64
-	JobID         int64
-	LineNo        int64
-	RawPayload    string
-	ReasonCode    string
-	ReasonMessage string
-	CreatedAt     time.Time
+	ID              int64
+	JobID           int64
+	LineNo          int64
+	RawPayload      string
+	DeferredPayload []byte `json:"-"`
+	ReasonCode      string
+	ReasonMessage   string
+	CreatedAt       time.Time
+}
+
+// PayloadString returns the available representation of the invalid row.
+func (b *BadRecord) PayloadString() string {
+	if b == nil {
+		return ""
+	}
+	if b.DeferredPayload != nil {
+		return string(b.DeferredPayload)
+	}
+	return b.RawPayload
 }
 
 // JobRun records one run of a job (for idempotent reruns).

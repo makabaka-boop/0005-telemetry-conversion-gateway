@@ -203,7 +203,7 @@ func (s *Service) process(ctx context.Context, jobID int64, run *domain.JobRun, 
 			// A parse error has no stable line number for resumption; count it
 			// but do not advance past resumeLine so it is re-attempted.
 			pendingBad = append(pendingBad, &domain.BadRecord{
-				JobID: jobID, LineNo: 0, RawPayload: "", ReasonCode: "PARSE_ERROR", ReasonMessage: err.Error(),
+				JobID: jobID, LineNo: 0, ReasonCode: "PARSE_ERROR", ReasonMessage: err.Error(),
 			})
 			continue
 		}
@@ -214,12 +214,12 @@ func (s *Service) process(ctx context.Context, jobID int64, run *domain.JobRun, 
 		rec, fieldErrs := mapping.Normalize(mapped, spec.UnitMap, jobID, raw.LineNo)
 		if len(fieldErrs) > 0 {
 			pendingBad = append(pendingBad, &domain.BadRecord{
-				JobID: jobID, LineNo: raw.LineNo, RawPayload: raw.Raw,
+				JobID: jobID, LineNo: raw.LineNo, DeferredPayload: raw.PayloadView(),
 				ReasonCode: fieldErrs[0].Code, ReasonMessage: fieldErrs[0].Message,
 			})
 		} else if failures := s.validator.Validate(rec, spec.Required()); len(failures) > 0 {
 			pendingBad = append(pendingBad, &domain.BadRecord{
-				JobID: jobID, LineNo: raw.LineNo, RawPayload: raw.Raw,
+				JobID: jobID, LineNo: raw.LineNo, DeferredPayload: raw.PayloadView(),
 				ReasonCode: failures[0].Code, ReasonMessage: failures[0].Message,
 			})
 		} else {
@@ -292,7 +292,7 @@ func (s *Service) persistBadFile(jobID int64, runNo int, b *domain.BadRecord) {
 	defer f.Close()
 	line, _ := json.Marshal(map[string]any{
 		"line_no":        b.LineNo,
-		"raw_payload":    b.RawPayload,
+		"raw_payload":    b.PayloadString(),
 		"reason_code":    b.ReasonCode,
 		"reason_message": b.ReasonMessage,
 	})

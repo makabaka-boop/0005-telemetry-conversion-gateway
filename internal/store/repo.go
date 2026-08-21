@@ -128,7 +128,7 @@ func (r *Repo) InsertBadRecord(ctx context.Context, runNo int, b *domain.BadReco
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO bad_records (job_id, run_no, line_no, raw_payload, reason_code, reason_message)
 		VALUES ($1, $2, $3, $4, $5, $6)`,
-		b.JobID, runNo, b.LineNo, b.RawPayload, b.ReasonCode, b.ReasonMessage)
+		b.JobID, runNo, b.LineNo, b.PayloadString(), b.ReasonCode, b.ReasonMessage)
 	return err
 }
 
@@ -147,7 +147,7 @@ func (r *Repo) InsertBadRecordTx(ctx context.Context, tx *sql.Tx, runNo int, b *
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO bad_records (job_id, run_no, line_no, raw_payload, reason_code, reason_message)
 		VALUES ($1, $2, $3, $4, $5, $6)`,
-		b.JobID, runNo, b.LineNo, b.RawPayload, b.ReasonCode, b.ReasonMessage)
+		b.JobID, runNo, b.LineNo, b.PayloadString(), b.ReasonCode, b.ReasonMessage)
 	return err
 }
 

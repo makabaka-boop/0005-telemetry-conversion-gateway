@@ -9,10 +9,11 @@ import (
 // JSONLReader reads newline-delimited JSON records through the chunk reader,
 // ensuring records spanning chunk boundaries stay intact.
 type JSONLReader struct {
-	chunks *ChunkReader
-	lines  []string
-	idx    int
-	lineNo int64
+	chunks  *ChunkReader
+	lines   []string
+	idx     int
+	lineNo  int64
+	scratch []byte
 }
 
 func NewJSONLReader(r io.Reader, chunkSize int) *JSONLReader {
@@ -40,10 +41,12 @@ func (j *JSONLReader) parse(line string) (*RawRecord, error) {
 	if strings.TrimSpace(line) == "" {
 		return j.Next()
 	}
+	j.scratch = append(j.scratch[:0], line...)
+	payload := j.scratch
 	j.lineNo++
 	var m map[string]any
-	if err := json.Unmarshal([]byte(line), &m); err != nil {
-		return &RawRecord{LineNo: j.lineNo, Offset: 0, Raw: line}, err
+	if err := json.Unmarshal(payload, &m); err != nil {
+		return &RawRecord{LineNo: j.lineNo, Offset: 0, RawPayload: payload}, err
 	}
 	fields := make(map[string]string, len(m))
 	for k, v := range m {
@@ -55,7 +58,7 @@ func (j *JSONLReader) parse(line string) (*RawRecord, error) {
 			fields[k] = string(b)
 		}
 	}
-	return &RawRecord{LineNo: j.lineNo, Offset: 0, Fields: fields, Raw: line}, nil
+	return &RawRecord{LineNo: j.lineNo, Offset: 0, Fields: fields, RawPayload: payload}, nil
 }
 
 func splitLines(b []byte) []string {
