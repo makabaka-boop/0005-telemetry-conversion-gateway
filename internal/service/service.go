@@ -101,8 +101,7 @@ func (s *Service) Run(ctx context.Context, jobID int64) error {
 		return err
 	}
 
-	path := s.files.InputPath(jobID, run.RunNo)
-	f, err := os.Open(path)
+	f, err := s.openInput(jobID, run.RunNo)
 	if err != nil {
 		s.finish(ctx, jobID, run, domain.StateFailed)
 		return err
@@ -122,6 +121,13 @@ func (s *Service) Run(ctx context.Context, jobID int64) error {
 	}
 
 	return s.process(ctx, jobID, run, spec, reader, resumeLine)
+}
+
+// openInput resolves and opens the input file for a job/run. The resolved file
+// is the run-specific repair input when one exists, and the job's base upload
+// file otherwise.
+func (s *Service) openInput(jobID int64, runNo int) (*os.File, error) {
+	return os.Open(s.files.InputPath(jobID, runNo))
 }
 
 // ensureRun returns the JobRun to use. A PENDING job starts a new run; an

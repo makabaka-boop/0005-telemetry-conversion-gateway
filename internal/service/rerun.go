@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"io"
+	"os"
 
 	"telemetry-gateway/internal/domain"
 	"telemetry-gateway/internal/errs"
@@ -26,9 +28,14 @@ func (s *Service) Rerun(ctx context.Context, jobID int64, repair []byte) (*domai
 	}
 	next := runNo + 1
 
+	var committed string
 	if len(repair) > 0 {
-		if _, err := s.files.SaveRerunInput(jobID, next, repair); err != nil {
+		committed, err = s.files.SaveRerunInput(jobID, next, repair)
+		if err != nil {
 			return nil, errs.Internal("persist rerun input: " + err.Error())
+		}
+		if err := s.verifyPersistedInput(committed, repair); err != nil {
+			return nil, errs.Internal("verify rerun input: " + err.Error())
 		}
 	}
 	if err := s.repo.ResetCheckpoint(ctx, jobID); err != nil {
@@ -44,6 +51,25 @@ func (s *Service) Rerun(ctx context.Context, jobID int64, repair []byte) (*domai
 		return nil, errs.Internal("reload job: " + err.Error())
 	}
 	return job, nil
+}
+
+// verifyPersistedInput reads back a just-written input file and confirms that
+// the committed byte count matches the payload that was handed to the store,
+// guarding against a silently truncated write.
+func (s *Service) verifyPersistedInput(path string, want []byte) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	got, err := io.ReadAll(f)
+	if err != nil {
+		return err
+	}
+	if len(got) != len(want) {
+		return errs.Internal("rerun input length mismatch")
+	}
+	return nil
 }
 
 // BadRecordsFilePath returns the isolation file path for a job's run.
