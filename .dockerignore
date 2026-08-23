@@ -1,0 +1,12 @@
+.git
+.gitignore
+node_modules
+vendor
+dist
+*.log
+Dockerfile
+build_benzhi_docker.sh
+BENZHI_README.md
+README.md
+PROJECT_SPEC.md
+docker-compose.yml
